@@ -112,6 +112,9 @@ model Pedido {
   dataConfirmacao           DateTime?
   dataCancelamento          DateTime?
   dataUltimaEdicao          DateTime?
+  dataEmbarque              DateTime?
+  dataEntregaPrevista       DateTime?
+  prazoPagamentoBoleto      String?
 
   frigorifico               Frigorifico  @relation(fields: [frigorificoId], references: [id])
   cliente                   Cliente      @relation(fields: [clienteId], references: [id])
@@ -123,6 +126,8 @@ model Pedido {
   @@index([vendedorId])
   @@index([status])
   @@index([dataCriacao])
+  @@index([dataEmbarque])
+  @@index([dataEntregaPrevista])
 }
 
 model PedidoItem {

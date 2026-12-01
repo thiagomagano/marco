@@ -6,6 +6,7 @@ import {
   calculateOrderTotal,
   calculateReportedWeightKg,
 } from "@/lib/money.ts";
+import { parseAndValidatePedidoLogistica } from "@/lib/pedido-detalhes.ts";
 
 export async function GET(
   _request: Request,
@@ -84,6 +85,16 @@ export async function PATCH(
           justificativaCancelamento: justificativa.trim(),
           dataCancelamento: new Date(),
         },
+        include: {
+          frigorifico: true,
+          cliente: true,
+          vendedor: true,
+          itens: {
+            include: {
+              produto: true,
+            },
+          },
+        },
       });
 
       return NextResponse.json(pedidoCancelado);
@@ -104,6 +115,9 @@ export async function PATCH(
       vendedorId,
       status, // "RASCUNHO" ou "CONFIRMADO"
       observacoes,
+      dataEmbarque,
+      dataEntregaPrevista,
+      prazoPagamentoBoleto,
       itens,
     } = body;
 
@@ -170,6 +184,23 @@ export async function PATCH(
         { error: "Um pedido confirmado precisa conter pelo menos um item." },
         { status: 400 }
       );
+    }
+
+    const logistica = parseAndValidatePedidoLogistica({
+      dataEmbarque,
+      dataEntregaPrevista,
+      prazoPagamentoBoleto,
+      status: statusFinal,
+      fallbackPrazoCliente: cliente.prazoPagamentoBoleto ?? null,
+      existingDataEmbarque: pedidoExistente.dataEmbarque,
+      existingDataEntregaPrevista: pedidoExistente.dataEntregaPrevista,
+      existingPrazoPagamentoBoleto:
+        cId === pedidoExistente.clienteId
+          ? pedidoExistente.prazoPagamentoBoleto
+          : undefined,
+    });
+    if (!logistica.valid) {
+      return NextResponse.json({ error: logistica.error }, { status: 400 });
     }
 
     // Validação dos produtos no servidor
@@ -280,6 +311,9 @@ export async function PATCH(
           vendedorId: vId,
           status: statusFinal,
           observacoes: observacoes !== undefined ? observacoes : pedidoExistente.observacoes,
+          dataEmbarque: logistica.dataEmbarque,
+          dataEntregaPrevista: logistica.dataEntregaPrevista,
+          prazoPagamentoBoleto: logistica.prazoPagamentoBoleto,
           totalEstimado,
           pesoInformadoKg: pesoInformadoKg > 0 ? pesoInformadoKg : null,
           dataConfirmacao: dataConfirmacaoFinal,
