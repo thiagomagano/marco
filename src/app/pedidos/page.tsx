@@ -920,8 +920,8 @@ function PedidosPageContent({
                     <th className="py-3 px-3">Data</th>
                     <th className="py-3 px-3">Embarque / Entrega</th>
                     <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-3">Frigorífico</th>
                     <th className="py-3 px-3">Cliente</th>
+                    <th className="py-3 px-3">Cidade</th>
                     <th className="py-3 px-3">Vendedor</th>
                     <th className="py-3 px-3 text-right">Peso (kg)</th>
                     <th className="py-3 px-3 text-right">Total Estimado</th>
@@ -1033,11 +1033,11 @@ function PedidosPageContent({
                           </div>
                         </td>
                         <td className="py-3.5 px-3 font-semibold text-slate-800">
-                          {p.frigorifico.nomeFantasia}
-                        </td>
-                        <td className="py-3.5 px-3">
                           {p.cliente.nomeFantasia ||
                             p.cliente.razaoSocialOuNome}
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-600">
+                          {p.cliente.cidade || "-"}
                         </td>
                         <td className="py-3.5 px-3 text-slate-600">
                           {p.vendedor.nome}
@@ -1163,9 +1163,9 @@ function PedidosPageContent({
                         </span>
                       </div>
                       <div>
-                        Frigorífico:{" "}
+                        Cidade:{" "}
                         <span className="font-medium text-slate-700">
-                          {p.frigorifico.nomeFantasia}
+                          {p.cliente.cidade || "-"}
                         </span>
                       </div>
                       <div>
