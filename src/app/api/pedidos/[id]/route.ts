@@ -89,18 +89,7 @@ export async function PATCH(
       return NextResponse.json(pedidoCancelado);
     }
 
-    // REGRA DE SEGURANÇA: Pedidos já confirmados não podem ser editados silenciosamente
-    if (pedidoExistente.status === "CONFIRMADO") {
-      return NextResponse.json(
-        {
-          error:
-            "Pedidos confirmados não podem ser editados diretamente. Caso haja erro, cancele o pedido com justificativa e registre um novo.",
-        },
-        { status: 400 }
-      );
-    }
-
-    // REGRA DE SEGURANÇA: Pedidos cancelados não podem ser reativados
+    // REGRA DE SEGURANÇA: Pedidos cancelados não podem ser alterados ou reativados
     if (pedidoExistente.status === "CANCELADO") {
       return NextResponse.json(
         { error: "Pedidos cancelados não podem ser alterados ou reativados." },
@@ -108,7 +97,7 @@ export async function PATCH(
       );
     }
 
-    // AÇÃO 2: Atualização de Rascunho ou Confirmação de Rascunho
+    // AÇÃO 2: Atualização de Pedido (Rascunho, Confirmação de Rascunho ou Edição de Pedido Confirmado)
     const {
       frigorificoId,
       clienteId,
@@ -118,12 +107,65 @@ export async function PATCH(
       itens,
     } = body;
 
+    const isEditingConfirmed = pedidoExistente.status === "CONFIRMADO";
+
+    if (isEditingConfirmed && status && status !== "CONFIRMADO") {
+      return NextResponse.json(
+        { error: "Pedidos confirmados não podem voltar para rascunho." },
+        { status: 400 }
+      );
+    }
+
     const fId = frigorificoId || pedidoExistente.frigorificoId;
     const cId = clienteId || pedidoExistente.clienteId;
     const vId = vendedorId || pedidoExistente.vendedorId;
-    const isConfirming = status === "CONFIRMADO";
+    const statusFinal = isEditingConfirmed
+      ? "CONFIRMADO"
+      : status === "CONFIRMADO"
+      ? "CONFIRMADO"
+      : "RASCUNHO";
+    const exigeValidacaoConfirmado = statusFinal === "CONFIRMADO";
 
-    if (isConfirming && (!itens || itens.length === 0)) {
+    // Valida entidades comerciais (exige ativo apenas quando houver troca, preservando cadastros antigos)
+    const [frigorifico, cliente, vendedor] = await Promise.all([
+      prisma.frigorifico.findUnique({ where: { id: fId } }),
+      prisma.cliente.findUnique({ where: { id: cId } }),
+      prisma.vendedor.findUnique({ where: { id: vId } }),
+    ]);
+
+    if (!frigorifico || (fId !== pedidoExistente.frigorificoId && !frigorifico.ativo)) {
+      return NextResponse.json(
+        { error: "Frigorífico selecionado não existe ou está inativo." },
+        { status: 400 }
+      );
+    }
+
+    if (!cliente || (cId !== pedidoExistente.clienteId && !cliente.ativo)) {
+      return NextResponse.json(
+        { error: "Cliente selecionado não existe ou está inativo." },
+        { status: 400 }
+      );
+    }
+
+    if (!vendedor || (vId !== pedidoExistente.vendedorId && !vendedor.ativo)) {
+      return NextResponse.json(
+        { error: "Vendedor selecionado não existe ou está inativo." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      (cId !== pedidoExistente.clienteId || vId !== pedidoExistente.vendedorId) &&
+      cliente.vendedorId &&
+      cliente.vendedorId !== vId
+    ) {
+      return NextResponse.json(
+        { error: "O cliente selecionado não pertence à carteira do vendedor informado." },
+        { status: 400 }
+      );
+    }
+
+    if (exigeValidacaoConfirmado && (!itens || itens.length === 0)) {
       return NextResponse.json(
         { error: "Um pedido confirmado precisa conter pelo menos um item." },
         { status: 400 }
@@ -131,6 +173,7 @@ export async function PATCH(
     }
 
     // Validação dos produtos no servidor
+    const produtosOriginaisIds = new Set(pedidoExistente.itens.map((it) => it.produtoId));
     const itensProcessados: Array<{
       produtoId: string;
       produtoCodigoSnapshot: string;
@@ -165,10 +208,17 @@ export async function PATCH(
           );
         }
 
+        if (!prod.ativo && !produtosOriginaisIds.has(prod.id)) {
+          return NextResponse.json(
+            { error: `O produto "${prod.nome}" está inativo e não pode ser adicionado ao pedido.` },
+            { status: 400 }
+          );
+        }
+
         const qtd = Number(item.quantidade);
         const preco = Number(item.precoUnitario);
 
-        if (isConfirming) {
+        if (exigeValidacaoConfirmado) {
           if (isNaN(qtd) || qtd <= 0) {
             return NextResponse.json(
               { error: `A quantidade de "${prod.nome}" deve ser maior que zero.` },
@@ -202,6 +252,18 @@ export async function PATCH(
     const totalEstimado = calculateOrderTotal(itensProcessados);
     const pesoInformadoKg = calculateReportedWeightKg(itensProcessados);
 
+    // Preserva dataConfirmacao original quando o pedido já estava confirmado
+    const dataConfirmacaoFinal = isEditingConfirmed
+      ? pedidoExistente.dataConfirmacao ?? new Date()
+      : statusFinal === "CONFIRMADO"
+      ? new Date()
+      : null;
+
+    // Registra dataUltimaEdicao sempre que um pedido já confirmado for editado
+    const dataUltimaEdicaoFinal = isEditingConfirmed
+      ? new Date()
+      : pedidoExistente.dataUltimaEdicao;
+
     // Atualização atômica
     const pedidoAtualizado = await prisma.$transaction(async (tx) => {
       // Remove itens antigos
@@ -216,11 +278,12 @@ export async function PATCH(
           frigorificoId: fId,
           clienteId: cId,
           vendedorId: vId,
-          status: isConfirming ? "CONFIRMADO" : "RASCUNHO",
+          status: statusFinal,
           observacoes: observacoes !== undefined ? observacoes : pedidoExistente.observacoes,
           totalEstimado,
           pesoInformadoKg: pesoInformadoKg > 0 ? pesoInformadoKg : null,
-          dataConfirmacao: isConfirming ? new Date() : null,
+          dataConfirmacao: dataConfirmacaoFinal,
+          dataUltimaEdicao: dataUltimaEdicaoFinal,
           itens: {
             create: itensProcessados.map((it) => ({
               produtoId: it.produtoId,
@@ -235,7 +298,14 @@ export async function PATCH(
           },
         },
         include: {
-          itens: true,
+          frigorifico: true,
+          cliente: true,
+          vendedor: true,
+          itens: {
+            include: {
+              produto: true,
+            },
+          },
         },
       });
     });

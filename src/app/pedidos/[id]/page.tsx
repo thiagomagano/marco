@@ -56,6 +56,7 @@ interface PedidoDetalhes {
   dataCriacao: string;
   dataConfirmacao: string | null;
   dataCancelamento: string | null;
+  dataUltimaEdicao?: string | null;
   frigorifico: {
     nomeFantasia: string;
     cnpj: string | null;
@@ -470,17 +471,26 @@ export default function DetalhesPedidoPage({
           )}
 
           {pedido.status === "CONFIRMADO" && (
-            <button
-              onClick={() => {
-                setJustificativa("");
-                setCancelErro(null);
-                setModalCancelarAberto(true);
-              }}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-red-200 hover:bg-red-50 text-red-600 px-4 py-2 rounded-xl transition cursor-pointer"
-            >
-              <Ban className="w-4 h-4" />
-              <span>Cancelar Pedido</span>
-            </button>
+            <>
+              <Link
+                href={`/pedidos/${pedido.id}/editar`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-xl transition shadow-xs"
+              >
+                <Pencil className="w-3.5 h-3.5 text-blue-600" />
+                <span>Editar Pedido</span>
+              </Link>
+              <button
+                onClick={() => {
+                  setJustificativa("");
+                  setCancelErro(null);
+                  setModalCancelarAberto(true);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-red-200 hover:bg-red-50 text-red-600 px-4 py-2 rounded-xl transition cursor-pointer"
+              >
+                <Ban className="w-4 h-4" />
+                <span>Cancelar Pedido</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -531,6 +541,12 @@ export default function DetalhesPedidoPage({
                 <span>
                   &bull; Confirmado em:{" "}
                   {new Date(pedido.dataConfirmacao).toLocaleString("pt-BR")}
+                </span>
+              )}
+              {pedido.dataUltimaEdicao && (
+                <span className="text-blue-700 font-medium">
+                  &bull; Editado em:{" "}
+                  {new Date(pedido.dataUltimaEdicao).toLocaleString("pt-BR")}
                 </span>
               )}
             </div>
@@ -737,10 +753,10 @@ export default function DetalhesPedidoPage({
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Conforme a regra comercial (Seção 5.7 e 5.8), o cancelamento é
-              definitivo, o pedido não integrará mais as vendas confirmadas e
-              não alimentará o histórico de preços. Se houve erro na negociação,
-              cancele e crie um novo pedido com os dados corretos.
+              O cancelamento é definitivo: o pedido não integrará mais as vendas
+              confirmadas, não poderá ser reativado e não alimentará o histórico
+              de preços. Se precisar apenas alterar produtos, pesos ou valores,
+              utilize a opção &ldquo;Editar Pedido&rdquo;.
             </p>
 
             {cancelErro && (

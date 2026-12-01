@@ -34,11 +34,13 @@ import {
 interface Frigorifico {
   id: string;
   nomeFantasia: string;
+  ativo?: boolean;
 }
 
 interface Vendedor {
   id: string;
   nome: string;
+  ativo?: boolean;
 }
 
 interface Produto {
@@ -49,6 +51,7 @@ interface Produto {
   embalagem: string | null;
   unidade: string;
   precoReferencia: number | null;
+  ativo?: boolean;
 }
 
 interface FormItem {
@@ -81,6 +84,10 @@ export default function EditarPedidoPage({
   // Campos do pedido sendo editado
   const [numeroPedido, setNumeroPedido] = useState<string>("");
   const [statusOriginal, setStatusOriginal] = useState<string>("");
+  const [dataUltimaEdicao, setDataUltimaEdicao] = useState<string | null>(null);
+  const [frigorificoOriginal, setFrigorificoOriginal] = useState<Frigorifico | null>(null);
+  const [vendedorOriginal, setVendedorOriginal] = useState<Vendedor | null>(null);
+  const [produtosOriginaisPedido, setProdutosOriginaisPedido] = useState<Produto[]>([]);
   const [frigorificoId, setFrigorificoId] = useState("");
   const [clienteId, setClienteId] = useState("");
   const [vendedorId, setVendedorId] = useState("");
@@ -125,9 +132,24 @@ export default function EditarPedidoPage({
         const data = await res.json();
         setNumeroPedido(data.numero);
         setStatusOriginal(data.status);
+        setDataUltimaEdicao(data.dataUltimaEdicao || null);
         setFrigorificoId(data.frigorificoId);
         setVendedorId(data.vendedorId);
         setClienteId(data.clienteId);
+        if (data.frigorifico) {
+          setFrigorificoOriginal({
+            id: data.frigorifico.id,
+            nomeFantasia: data.frigorifico.nomeFantasia,
+            ativo: data.frigorifico.ativo,
+          });
+        }
+        if (data.vendedor) {
+          setVendedorOriginal({
+            id: data.vendedor.id,
+            nome: data.vendedor.nome,
+            ativo: data.vendedor.ativo,
+          });
+        }
         if (data.cliente) {
           setSelectedCliente({
             id: data.cliente.id,
@@ -147,6 +169,23 @@ export default function EditarPedidoPage({
         setObservacoes(data.observacoes || "");
 
         if (data.itens && Array.isArray(data.itens)) {
+          const prodsFallback: Produto[] = [];
+          for (const it of data.itens) {
+            if (it.produto && !prodsFallback.some((p) => p.id === it.produto.id)) {
+              prodsFallback.push({
+                id: it.produto.id,
+                frigorificoId: it.produto.frigorificoId,
+                codigo: it.produto.codigo,
+                nome: it.produto.nome,
+                embalagem: it.produto.embalagem ?? null,
+                unidade: it.produto.unidade,
+                precoReferencia: it.produto.precoReferencia ?? null,
+                ativo: it.produto.ativo,
+              });
+            }
+          }
+          setProdutosOriginaisPedido(prodsFallback);
+
           setItens(
             data.itens.map((it: {
               id: string;
@@ -168,7 +207,10 @@ export default function EditarPedidoPage({
               quantidade: it.quantidade,
               precoUnitario: it.precoUnitario,
               sugestaoOrigem: "HISTORICO",
-              sugestaoDetalhe: "Preço registrado no rascunho",
+              sugestaoDetalhe:
+                data.status === "CONFIRMADO"
+                  ? "Preço registrado no pedido"
+                  : "Preço registrado no rascunho",
             }))
           );
         }
@@ -269,7 +311,9 @@ export default function EditarPedidoPage({
 
   // Ao selecionar um produto para a linha
   const handleProdutoSelect = async (itemId: string, prodId: string) => {
-    const prod = produtosDisponiveis.find((p) => p.id === prodId);
+    const prod =
+      produtosDisponiveis.find((p) => p.id === prodId) ||
+      produtosOriginaisPedido.find((p) => p.id === prodId);
     if (!prod) return;
 
     let precoSugerido: number | string = "";
@@ -393,7 +437,9 @@ export default function EditarPedidoPage({
       }
 
       setSuccessMsg(
-        statusDestino === "CONFIRMADO"
+        statusOriginal === "CONFIRMADO"
+          ? "Alterações salvas com sucesso!"
+          : statusDestino === "CONFIRMADO"
           ? "Pedido confirmado com sucesso!"
           : "Rascunho atualizado com sucesso!"
       );
@@ -417,8 +463,8 @@ export default function EditarPedidoPage({
     );
   }
 
-  // Se o pedido não estiver em RASCUNHO, bloqueia a edição com explicação
-  if (statusOriginal && statusOriginal !== "RASCUNHO") {
+  // Se o pedido estiver CANCELADO, bloqueia a edição com explicação
+  if (statusOriginal === "CANCELADO") {
     return (
       <div className="max-w-3xl mx-auto py-12 px-4">
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6 sm:p-8 text-center">
@@ -428,10 +474,7 @@ export default function EditarPedidoPage({
           </h1>
           <p className="text-sm text-amber-800 max-w-lg mx-auto mb-6">
             O pedido <strong>{numeroPedido}</strong> possui status{" "}
-            <span className="font-bold uppercase">{statusOriginal}</span>. Conforme as regras de integridade do sistema, somente pedidos com status <strong>RASCUNHO</strong> podem sofrer alterações.
-            {statusOriginal === "CONFIRMADO" && (
-              <span> Caso haja necessidade de correção em um pedido confirmado, solicite o cancelamento formal com justificativa e registre um novo pedido.</span>
-            )}
+            <span className="font-bold uppercase">CANCELADO</span>. Conforme as regras de integridade do sistema, pedidos cancelados não podem sofrer alterações ou ser reativados.
           </p>
           <Link
             href={`/pedidos/${id}`}
@@ -445,6 +488,45 @@ export default function EditarPedidoPage({
     );
   }
 
+  const isConfirmado = statusOriginal === "CONFIRMADO";
+
+  // Garante que cadastros vinculados originalmente ao pedido continuem visíveis mesmo se inativados posteriormente
+  const frigorificosOptions: Frigorifico[] =
+    frigorificoOriginal && !frigorificos.some((f) => f.id === frigorificoOriginal.id)
+      ? [
+          {
+            ...frigorificoOriginal,
+            nomeFantasia: `${frigorificoOriginal.nomeFantasia} (Inativo)`,
+          },
+          ...frigorificos,
+        ]
+      : frigorificos;
+
+  const vendedoresOptions: Vendedor[] =
+    vendedorOriginal && !vendedores.some((v) => v.id === vendedorOriginal.id)
+      ? [
+          {
+            ...vendedorOriginal,
+            nome: `${vendedorOriginal.nome} (Inativo)`,
+          },
+          ...vendedores,
+        ]
+      : vendedores;
+
+  const produtosOptions: Produto[] = [
+    ...produtosOriginaisPedido
+      .filter(
+        (po) =>
+          po.frigorificoId === frigorificoId &&
+          !produtosDisponiveis.some((pd) => pd.id === po.id)
+      )
+      .map((po) => ({
+        ...po,
+        nome: `${po.nome} (Inativo)`,
+      })),
+    ...produtosDisponiveis,
+  ];
+
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-20">
       {/* Topo / Navegação */}
@@ -457,16 +539,29 @@ export default function EditarPedidoPage({
             <ArrowLeft className="w-4 h-4" />
             <span>Voltar para Detalhes do Pedido</span>
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
               Editar Pedido {numeroPedido}
             </h1>
-            <span className="px-2.5 py-0.5 rounded-md border text-xs font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border-amber-200">
-              Rascunho
+            <span
+              className={`px-2.5 py-0.5 rounded-md border text-xs font-bold uppercase tracking-wider ${
+                isConfirmado
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border-amber-200"
+              }`}
+            >
+              {isConfirmado ? "Confirmado" : "Rascunho"}
             </span>
+            {dataUltimaEdicao && (
+              <span className="text-[11px] text-slate-500 font-medium">
+                Última edição em {new Date(dataUltimaEdicao).toLocaleString("pt-BR")}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Modifique as informações comerciais, adicione ou ajuste produtos e quantidades antes de confirmar a venda.
+            {isConfirmado
+              ? "Altere produtos, pesos, preços, observações ou dados comerciais. A data de confirmação original será preservada."
+              : "Modifique as informações comerciais, adicione ou ajuste produtos e quantidades antes de confirmar a venda."}
           </p>
         </div>
 
@@ -477,24 +572,38 @@ export default function EditarPedidoPage({
           >
             Cancelar Edição
           </Link>
-          <button
-            type="button"
-            onClick={() => salvarPedido("RASCUNHO")}
-            disabled={salvando}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-blue-600 hover:bg-blue-50 text-blue-700 px-4 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-50"
-          >
-            <Save className="w-4 h-4" />
-            <span>Salvar Rascunho</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => salvarPedido("CONFIRMADO")}
-            disabled={salvando}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
-          >
-            <Send className="w-4 h-4" />
-            <span>Confirmar Venda</span>
-          </button>
+          {isConfirmado ? (
+            <button
+              type="button"
+              onClick={() => salvarPedido("CONFIRMADO")}
+              disabled={salvando}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              <span>{salvando ? "Salvando..." : "Salvar Alterações"}</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => salvarPedido("RASCUNHO")}
+                disabled={salvando}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white border border-blue-600 hover:bg-blue-50 text-blue-700 px-4 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>Salvar Rascunho</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => salvarPedido("CONFIRMADO")}
+                disabled={salvando}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                <span>Confirmar Venda</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -549,7 +658,7 @@ export default function EditarPedidoPage({
               className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-medium"
             >
               <option value="">Selecione o Frigorífico...</option>
-              {frigorificos.map((f) => (
+              {frigorificosOptions.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.nomeFantasia}
                 </option>
@@ -593,7 +702,7 @@ export default function EditarPedidoPage({
               className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-medium"
             >
               <option value="">Selecione o Vendedor...</option>
-              {vendedores.map((v) => (
+              {vendedoresOptions.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.nome}
                 </option>
@@ -631,7 +740,7 @@ export default function EditarPedidoPage({
             </div>
           ) : itens.length === 0 ? (
             <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-sm">
-              Nenhum produto incluído. Clique em &ldquo;Adicionar Produto&rdquo; para incluir itens no rascunho.
+              Nenhum produto incluído. Clique em &ldquo;Adicionar Produto&rdquo; para incluir itens no pedido.
             </div>
           ) : (
             <div className="space-y-3">
@@ -654,7 +763,7 @@ export default function EditarPedidoPage({
                         className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-medium"
                       >
                         <option value="">Selecione o produto...</option>
-                        {produtosDisponiveis.map((p) => (
+                        {produtosOptions.map((p) => (
                           <option key={p.id} value={p.id}>
                             [{p.codigo}] {p.nome} ({p.unidade}){p.embalagem ? ` • Emb: ${p.embalagem}` : ""}
                           </option>
@@ -806,24 +915,38 @@ export default function EditarPedidoPage({
           </Link>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => salvarPedido("RASCUNHO")}
-              disabled={salvando}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-white border border-blue-600 hover:bg-blue-50 text-blue-700 px-4 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              <span>Salvar Rascunho</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => salvarPedido("CONFIRMADO")}
-              disabled={salvando}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
-            >
-              <Send className="w-4 h-4" />
-              <span>Confirmar Venda</span>
-            </button>
+            {isConfirmado ? (
+              <button
+                type="button"
+                onClick={() => salvarPedido("CONFIRMADO")}
+                disabled={salvando}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{salvando ? "Salvando..." : "Salvar Alterações"}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => salvarPedido("RASCUNHO")}
+                  disabled={salvando}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-white border border-blue-600 hover:bg-blue-50 text-blue-700 px-4 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Salvar Rascunho</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => salvarPedido("CONFIRMADO")}
+                  disabled={salvando}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Confirmar Venda</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

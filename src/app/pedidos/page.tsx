@@ -66,6 +66,7 @@ interface PedidoListItem {
   pesoInformadoKg: number | null;
   dataCriacao: string;
   dataConfirmacao: string | null;
+  dataUltimaEdicao?: string | null;
   frigorifico: {
     id: string;
     nomeFantasia: string;
@@ -946,11 +947,21 @@ function PedidosPageContent({
                           })()}
                         </td>
                         <td className="py-3.5 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-md border text-[11px] font-bold uppercase tracking-wider ${statusClass}`}
-                          >
-                            {p.status}
-                          </span>
+                          <div className="flex flex-col items-start gap-0.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-md border text-[11px] font-bold uppercase tracking-wider ${statusClass}`}
+                            >
+                              {p.status}
+                            </span>
+                            {p.dataUltimaEdicao && (
+                              <span
+                                className="text-[10px] font-medium text-blue-600"
+                                title={`Editado em ${new Date(p.dataUltimaEdicao).toLocaleString("pt-BR")}`}
+                              >
+                                Editado
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3.5 px-3 font-semibold text-slate-800">
                           {p.frigorifico.nomeFantasia}
@@ -980,11 +991,15 @@ function PedidosPageContent({
                               <Share2 className="w-3 h-3" />
                               <span>Print</span>
                             </Link>
-                            {p.status === "RASCUNHO" && (
+                            {p.status !== "CANCELADO" && (
                               <Link
                                 href={`/pedidos/${p.id}/editar`}
-                                className="inline-flex items-center gap-1 text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-md text-[11px] font-semibold transition"
-                                title="Editar rascunho"
+                                className={`inline-flex items-center gap-1 border px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                                  p.status === "RASCUNHO"
+                                    ? "text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 border-amber-200"
+                                    : "text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border-blue-200"
+                                }`}
+                                title={p.status === "RASCUNHO" ? "Editar rascunho" : "Editar pedido"}
                               >
                                 <FileEdit className="w-3 h-3" />
                                 <span>Editar</span>
@@ -1056,11 +1071,18 @@ function PedidosPageContent({
                           {p.numero}
                         </Link>
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider ${statusClass}`}
-                      >
-                        {p.status}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {p.dataUltimaEdicao && (
+                          <span className="text-[10px] font-semibold text-blue-600">
+                            Editado
+                          </span>
+                        )}
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wider ${statusClass}`}
+                        >
+                          {p.status}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="text-xs text-slate-600 space-y-0.5 pl-8">
@@ -1093,12 +1115,21 @@ function PedidosPageContent({
                     </div>
 
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs pl-8">
-                      <div>
+                      <div className="flex items-center gap-2">
                         {p.pesoInformadoKg ? (
                           <span className="text-slate-500 font-medium">
                             {formatQuantity(p.pesoInformadoKg, "kg")}
                           </span>
                         ) : null}
+                        {p.status !== "CANCELADO" && (
+                          <Link
+                            href={`/pedidos/${p.id}/editar`}
+                            className="inline-flex items-center gap-1 text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md text-[11px] font-semibold"
+                          >
+                            <FileEdit className="w-3 h-3" />
+                            <span>Editar</span>
+                          </Link>
+                        )}
                       </div>
                       <div className="font-bold text-sm text-slate-900">
                         {formatCurrency(p.totalEstimado)}

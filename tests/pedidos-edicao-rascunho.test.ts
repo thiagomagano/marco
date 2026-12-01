@@ -7,7 +7,7 @@ import {
   calculateReportedWeightKg,
 } from "../src/lib/money.ts";
 
-test("Edição de Pedidos em Rascunho e Proteção de Pedidos Confirmados/Cancelados", async () => {
+test("Edição de Pedidos (Rascunho e Confirmado) e Proteção de Cancelados", async () => {
   // Carrega entidades necessárias
   const frigorifico = await prisma.frigorifico.findFirstOrThrow({
     where: { nomeFantasia: "Frigorífico Boi Gordo" },
@@ -121,29 +121,91 @@ test("Edição de Pedidos em Rascunho e Proteção de Pedidos Confirmados/Cancel
   assert.equal(rascunhoAtualizado.totalEstimado, 1150.0);
 
   // 3. Confirmar o pedido a partir da tela de edição
+  const dataConfirmacaoOriginal = new Date("2026-06-15T10:30:00.000Z");
   const pedidoConfirmado = await prisma.pedido.update({
     where: { id: pedidoRascunho.id },
     data: {
       status: "CONFIRMADO",
-      dataConfirmacao: new Date(),
+      dataConfirmacao: dataConfirmacaoOriginal,
     },
   });
 
   assert.equal(pedidoConfirmado.status, "CONFIRMADO");
   assert.ok(pedidoConfirmado.dataConfirmacao !== null);
+  assert.equal(pedidoConfirmado.dataUltimaEdicao, null);
 
-  // 4. Garantir que pedido CONFIRMADO não aceita edição de rascunho
-  let erroBloqueioConfirmado = false;
-  try {
-    const pedido = await prisma.pedido.findUniqueOrThrow({ where: { id: pedidoConfirmado.id } });
-    if (pedido.status !== "RASCUNHO") {
-      throw new Error("Pedidos confirmados não podem ser editados diretamente.");
-    }
-  } catch (err) {
-    erroBloqueioConfirmado = true;
-    assert.equal((err as Error).message, "Pedidos confirmados não podem ser editados diretamente.");
-  }
-  assert.equal(erroBloqueioConfirmado, true, "Pedido confirmado deve ser bloqueado para edição.");
+  // 4. Editar pedido CONFIRMADO (acrescentar peso e alterar preço/observações)
+  const itensAposEdicaoConfirmado = [
+    {
+      produtoId: produtos[0].id,
+      produtoCodigoSnapshot: produtos[0].codigo,
+      produtoNomeSnapshot: produtos[0].nome,
+      produtoUnidadeSnapshot: produtos[0].unidade,
+      quantidade: 25,
+      precoUnitario: 58.0,
+      subtotal: calculateSubtotal(25, 58.0), // 1450.00
+      unidade: produtos[0].unidade,
+    },
+    {
+      produtoId: produtos[1].id,
+      produtoCodigoSnapshot: produtos[1].codigo,
+      produtoNomeSnapshot: produtos[1].nome,
+      produtoUnidadeSnapshot: produtos[1].unidade,
+      quantidade: 15,
+      precoUnitario: 32.0,
+      subtotal: calculateSubtotal(15, 32.0), // 480.00
+      unidade: produtos[1].unidade,
+    },
+  ];
+
+  const totalConfirmadoEditado = calculateOrderTotal(itensAposEdicaoConfirmado); // 1930.00
+  const pesoConfirmadoEditado = calculateReportedWeightKg(itensAposEdicaoConfirmado);
+
+  const pedidoConfirmadoEditado = await prisma.$transaction(async (tx) => {
+    const pedido = await tx.pedido.findUniqueOrThrow({ where: { id: pedidoConfirmado.id } });
+    assert.equal(pedido.status, "CONFIRMADO");
+
+    await tx.pedidoItem.deleteMany({
+      where: { pedidoId: pedidoConfirmado.id },
+    });
+
+    return tx.pedido.update({
+      where: { id: pedidoConfirmado.id },
+      data: {
+        observacoes: "Peso acrescentado após confirmação",
+        totalEstimado: totalConfirmadoEditado,
+        pesoInformadoKg: pesoConfirmadoEditado > 0 ? pesoConfirmadoEditado : null,
+        // Preserva dataConfirmacao original e grava dataUltimaEdicao
+        dataConfirmacao: pedido.dataConfirmacao,
+        dataUltimaEdicao: new Date(),
+        itens: {
+          create: itensAposEdicaoConfirmado.map((it) => ({
+            produtoId: it.produtoId,
+            produtoCodigoSnapshot: it.produtoCodigoSnapshot,
+            produtoNomeSnapshot: it.produtoNomeSnapshot,
+            produtoUnidadeSnapshot: it.produtoUnidadeSnapshot,
+            quantidade: it.quantidade,
+            precoUnitario: it.precoUnitario,
+            subtotal: it.subtotal,
+          })),
+        },
+      },
+      include: { itens: true },
+    });
+  });
+
+  assert.equal(pedidoConfirmadoEditado.status, "CONFIRMADO");
+  assert.equal(pedidoConfirmadoEditado.totalEstimado, 1930.0);
+  assert.equal(pedidoConfirmadoEditado.observacoes, "Peso acrescentado após confirmação");
+  assert.equal(
+    pedidoConfirmadoEditado.dataConfirmacao?.toISOString(),
+    dataConfirmacaoOriginal.toISOString(),
+    "A dataConfirmacao original deve ser preservada na edição."
+  );
+  assert.ok(
+    pedidoConfirmadoEditado.dataUltimaEdicao !== null,
+    "A dataUltimaEdicao deve ser preenchida ao editar pedido confirmado."
+  );
 
   // 5. Cancelar pedido e garantir que CANCELADO não aceita edição
   const pedidoCancelado = await prisma.pedido.update({
@@ -158,7 +220,7 @@ test("Edição de Pedidos em Rascunho e Proteção de Pedidos Confirmados/Cancel
   let erroBloqueioCancelado = false;
   try {
     const pedido = await prisma.pedido.findUniqueOrThrow({ where: { id: pedidoCancelado.id } });
-    if (pedido.status !== "RASCUNHO") {
+    if (pedido.status === "CANCELADO") {
       throw new Error("Pedidos cancelados não podem ser alterados ou reativados.");
     }
   } catch (err) {

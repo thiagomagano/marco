@@ -111,6 +111,7 @@ model Pedido {
   dataCriacao               DateTime     @default(now())
   dataConfirmacao           DateTime?
   dataCancelamento          DateTime?
+  dataUltimaEdicao          DateTime?
 
   frigorifico               Frigorifico  @relation(fields: [frigorificoId], references: [id])
   cliente                   Cliente      @relation(fields: [clienteId], references: [id])
