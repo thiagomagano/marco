@@ -25,6 +25,7 @@ import {
   type ClienteResumo,
 } from "@/components/clientes/ClienteCombobox.tsx";
 import { PedidoLogisticaPagamentoFields } from "@/components/pedidos/PedidoLogisticaPagamentoFields.tsx";
+import { ProdutoCombobox } from "@/components/pedidos/ProdutoCombobox.tsx";
 import {
   calcularDataEntregaPadrao,
   getDefaultDatasPedido,
@@ -662,18 +663,11 @@ export default function NovoPedidoPage() {
                       <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                         Produto #{index + 1}
                       </label>
-                      <select
+                      <ProdutoCombobox
+                        produtos={produtosDisponiveis}
                         value={item.produtoId}
-                        onChange={(e) => handleProdutoSelect(item.id, e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500 font-medium"
-                      >
-                        <option value="">Selecione o produto...</option>
-                        {produtosDisponiveis.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            [{p.codigo}] {p.nome} ({p.unidade}){p.embalagem ? ` • Emb: ${p.embalagem}` : ""}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(prodId) => handleProdutoSelect(item.id, prodId)}
+                      />
 
                       {/* Badges de Sugestão e Embalagem */}
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
