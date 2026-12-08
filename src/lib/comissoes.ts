@@ -13,6 +13,12 @@ export interface VendedorComissaoInput {
   percentualComissao?: number | null;
 }
 
+export interface FrigorificoComissaoFiltro {
+  id: string;
+  nomeFantasia: string;
+  ativo: boolean;
+}
+
 export interface PedidoComissaoInput {
   id: string;
   numero: string;
@@ -21,6 +27,7 @@ export interface PedidoComissaoInput {
   pesoInformadoKg: number | null;
   dataConfirmacao: Date | string | null;
   vendedorId: string;
+  frigorificoId?: string;
   vendedor?: {
     id: string;
     nome: string;
@@ -33,6 +40,7 @@ export interface PedidoComissaoInput {
     nomeFantasia: string | null;
   };
   frigorifico: {
+    id?: string;
     nomeFantasia: string;
   };
 }
@@ -69,6 +77,11 @@ export interface RelatorioComissoesMensal {
   labelCurto: string;
   inicioStr: string;
   fimStr: string;
+  frigorificoSelecionado: {
+    id: string;
+    nomeFantasia: string;
+  } | null;
+  frigorificosDisponiveis: FrigorificoComissaoFiltro[];
   totais: {
     totalVendas: number;
     totalComissoes: number;
@@ -138,27 +151,40 @@ export function calcularValorComissao(
   }
 }
 
-/**
- * Gera um nome de arquivo PDF limpo para o relatório individual de comissão de um vendedor.
- */
-export function gerarNomeArquivoComissaoPdf(
-  nomeVendedor: string,
-  anoMes: string
-): string {
-  const slug = (nomeVendedor || "vendedor")
+function slugifySegmentoArquivo(texto: string, fallback: string, maxLen = 40): string {
+  const slug = (texto || fallback)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 48);
-
-  const mesLimpo = (anoMes || "mes").replace(/[^0-9-]/g, "");
-  return `comissao-${slug || "vendedor"}-${mesLimpo}.pdf`;
+    .slice(0, maxLen);
+  return slug || fallback;
 }
 
 /**
- * Compila o relatório mensal de comissões agrupando pedidos CONFIRMADOS por vendedor.
+ * Gera um nome de arquivo PDF limpo para o relatório individual de comissão de um vendedor
+ * (incluindo o frigorífico quando o relatório estiver filtrado por frigorífico).
+ */
+export function gerarNomeArquivoComissaoPdf(
+  nomeVendedor: string,
+  anoMes: string,
+  nomeFrigorifico?: string | null
+): string {
+  const vendedorSlug = slugifySegmentoArquivo(nomeVendedor, "vendedor", 48);
+  const mesLimpo = (anoMes || "mes").replace(/[^0-9-]/g, "");
+
+  if (nomeFrigorifico && nomeFrigorifico.trim()) {
+    const frigSlug = slugifySegmentoArquivo(nomeFrigorifico, "frigorifico", 32);
+    return `comissao-${vendedorSlug}-${frigSlug}-${mesLimpo}.pdf`;
+  }
+
+  return `comissao-${vendedorSlug}-${mesLimpo}.pdf`;
+}
+
+/**
+ * Compila o relatório mensal de comissões agrupando pedidos CONFIRMADOS por vendedor,
+ * com suporte opcional a filtro por frigorífico específico.
  * O total de comissão do vendedor é calculado sobre o total de vendas no mês (Total Vendido × Taxa%),
  * garantindo transparência na conferência direta do montante mensal.
  */
@@ -166,6 +192,8 @@ export function compilarRelatorioComissoes(params: {
   anoMes: string;
   vendedores: VendedorComissaoInput[];
   pedidos: PedidoComissaoInput[];
+  frigorificoSelecionado?: { id: string; nomeFantasia: string } | null;
+  frigorificosDisponiveis?: FrigorificoComissaoFiltro[];
 }): RelatorioComissoesMensal {
   const range = getMonthRangeSaoPaulo(params.anoMes);
 
@@ -189,13 +217,21 @@ export function compilarRelatorioComissoes(params: {
     });
   }
 
-  // Garante somente pedidos CONFIRMADOS com dataConfirmacao dentro do mês
+  // Garante somente pedidos CONFIRMADOS com dataConfirmacao dentro do mês (e do frigorífico filtrado, se houver)
   const inicioMs = range.inicio.getTime();
   const fimMs = range.fim.getTime();
+  const filtroFrigorificoId = params.frigorificoSelecionado?.id || null;
 
   for (const pedido of params.pedidos) {
     if (pedido.status !== "CONFIRMADO") continue;
     if (!pedido.dataConfirmacao) continue;
+
+    if (filtroFrigorificoId) {
+      const pedidoFrigId = pedido.frigorificoId ?? pedido.frigorifico.id ?? null;
+      if (pedidoFrigId && pedidoFrigId !== filtroFrigorificoId) {
+        continue;
+      }
+    }
 
     const confDate =
       typeof pedido.dataConfirmacao === "string"
@@ -333,6 +369,8 @@ export function compilarRelatorioComissoes(params: {
     labelCurto: range.labelCurto,
     inicioStr: range.inicioStr,
     fimStr: range.fimStr,
+    frigorificoSelecionado: params.frigorificoSelecionado ?? null,
+    frigorificosDisponiveis: params.frigorificosDisponiveis ?? [],
     totais: {
       totalVendas: totalVendasMes.toDecimalPlaces(2).toNumber(),
       totalComissoes: totalComissoesMes.toDecimalPlaces(2).toNumber(),

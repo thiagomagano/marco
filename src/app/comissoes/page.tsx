@@ -20,6 +20,8 @@ import {
   ExternalLink,
   Settings,
   Calendar,
+  Building2,
+  X,
 } from "lucide-react";
 import { formatCurrency, formatQuantity } from "@/lib/money.ts";
 import {
@@ -32,6 +34,7 @@ import {
 import {
   type RelatorioComissoesMensal,
   type ComissaoVendedorRelatorio,
+  type FrigorificoComissaoFiltro,
   formatPercentualComissao,
   gerarNomeArquivoComissaoPdf,
 } from "@/lib/comissoes.ts";
@@ -50,6 +53,10 @@ export default function ComissoesPage() {
   const mesPassado = useMemo(() => shiftYearMonth(mesAtual, -1), [mesAtual]);
 
   const [anoMes, setAnoMes] = useState<string>(mesAtual);
+  const [frigorificoId, setFrigorificoId] = useState<string>("TODOS");
+  const [frigorificosLista, setFrigorificosLista] = useState<
+    FrigorificoComissaoFiltro[]
+  >([]);
   const [reloadTick, setReloadTick] = useState<number>(0);
   const [relatorio, setRelatorio] = useState<RelatorioComissoesMensal | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -75,6 +82,12 @@ export default function ComissoesPage() {
     setAnoMes(novoMes);
   }, []);
 
+  const selecionarFrigorifico = useCallback((novoFrigId: string) => {
+    setLoading(true);
+    setErro(null);
+    setFrigorificoId(novoFrigId || "TODOS");
+  }, []);
+
   const recarregarRelatorio = useCallback(() => {
     setLoading(true);
     setErro(null);
@@ -86,7 +99,12 @@ export default function ComissoesPage() {
 
     async function buscar() {
       try {
-        const res = await fetch(`/api/comissoes?mes=${encodeURIComponent(anoMes)}`, {
+        const params = new URLSearchParams({ mes: anoMes });
+        if (frigorificoId && frigorificoId !== "TODOS") {
+          params.set("frigorificoId", frigorificoId);
+        }
+
+        const res = await fetch(`/api/comissoes?${params.toString()}`, {
           cache: "no-store",
         });
         if (cancelado) return;
@@ -100,6 +118,9 @@ export default function ComissoesPage() {
           throw new Error(data.error || "Não foi possível carregar o relatório de comissões.");
         }
         setRelatorio(data);
+        if (Array.isArray(data.frigorificosDisponiveis)) {
+          setFrigorificosLista(data.frigorificosDisponiveis);
+        }
         setExpandidos({});
         setErro(null);
       } catch (err) {
@@ -117,7 +138,7 @@ export default function ComissoesPage() {
     return () => {
       cancelado = true;
     };
-  }, [anoMes, reloadTick, router]);
+  }, [anoMes, frigorificoId, reloadTick, router]);
 
   const vendedoresFiltrados = useMemo(() => {
     if (!relatorio) return [];
@@ -147,6 +168,7 @@ export default function ComissoesPage() {
       inicioStr: relatorio.inicioStr,
       fimStr: relatorio.fimStr,
       dataGeracao: new Date().toISOString(),
+      frigorificoNome: relatorio.frigorificoSelecionado?.nomeFantasia ?? null,
       vendedor,
     };
   };
@@ -186,7 +208,8 @@ export default function ComissoesPage() {
       const pdfBlob = await gerarArquivoPdfComissao(doc);
       const nomeArquivo = gerarNomeArquivoComissaoPdf(
         vendedor.vendedorNome,
-        doc.anoMes
+        doc.anoMes,
+        doc.frigorificoNome
       );
       const url = URL.createObjectURL(pdfBlob);
       const link = document.createElement("a");
@@ -293,11 +316,28 @@ export default function ComissoesPage() {
       {/* Faixa de competência ativa */}
       {relatorio && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
-          <div>
-            Competência:{" "}
-            <strong className="text-slate-800">{relatorio.labelMesAno}</strong>{" "}
-            ({formatYmdBr(relatorio.inicioStr)} a {formatYmdBr(relatorio.fimStr)})
-            &bull; Critério: data de confirmação do pedido
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              Competência:{" "}
+              <strong className="text-slate-800">{relatorio.labelMesAno}</strong>{" "}
+              ({formatYmdBr(relatorio.inicioStr)} a {formatYmdBr(relatorio.fimStr)})
+              &bull; Critério: data de confirmação do pedido
+            </span>
+            {relatorio.frigorificoSelecionado && (
+              <span className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 border border-blue-200 font-semibold px-2.5 py-0.5 rounded-full">
+                <Building2 className="w-3 h-3" />
+                <span>Frigorífico: {relatorio.frigorificoSelecionado.nomeFantasia}</span>
+                <button
+                  type="button"
+                  onClick={() => selecionarFrigorifico("TODOS")}
+                  className="hover:text-blue-900 cursor-pointer"
+                  title="Mostrar todos os frigoríficos"
+                  aria-label="Limpar filtro de frigorífico"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
           </div>
           <Link
             href="/cadastros/vendedores"
@@ -400,19 +440,39 @@ export default function ComissoesPage() {
       </div>
 
       {/* Filtros da Tabela */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-1">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            placeholder="Buscar vendedor por nome..."
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            className="w-full text-xs sm:text-sm bg-transparent focus:outline-hidden"
-          />
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 sm:min-w-[240px]">
+            <Building2 className="w-4 h-4 text-slate-500 shrink-0" />
+            <select
+              value={frigorificoId}
+              onChange={(e) => selecionarFrigorifico(e.target.value)}
+              aria-label="Filtrar por frigorífico"
+              className="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-hidden cursor-pointer"
+            >
+              <option value="TODOS">Todos os frigoríficos</option>
+              {frigorificosLista.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.nomeFantasia}
+                  {!f.ativo ? " (Inativo)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-1 px-1">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <input
+              type="text"
+              placeholder="Buscar vendedor por nome..."
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              className="w-full text-xs sm:text-sm bg-transparent focus:outline-hidden"
+            />
+          </div>
         </div>
 
-        <div className="flex items-center gap-4 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
+        <div className="flex items-center gap-4 border-t lg:border-t-0 pt-2.5 lg:pt-0 border-slate-100">
           <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -714,6 +774,7 @@ export default function ComissoesPage() {
         open={modalAberto}
         onClose={() => setModalAberto(false)}
         vendedorNome={modalDoc?.vendedor.vendedorNome || ""}
+        frigorificoNome={modalDoc?.frigorificoNome ?? null}
         labelMesAno={modalDoc?.labelMesAno || ""}
         qtdPedidos={modalDoc?.vendedor.qtdPedidos || 0}
         loading={modalLoading}
@@ -724,7 +785,8 @@ export default function ComissoesPage() {
           modalDoc
             ? gerarNomeArquivoComissaoPdf(
                 modalDoc.vendedor.vendedorNome,
-                modalDoc.anoMes
+                modalDoc.anoMes,
+                modalDoc.frigorificoNome
               )
             : "comissao.pdf"
         }

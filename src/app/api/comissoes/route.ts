@@ -15,6 +15,11 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const mesParam = searchParams.get("mes")?.trim();
     const anoMes = mesParam || getCurrentYearMonthSaoPaulo();
+    const frigorificoIdParam = searchParams.get("frigorificoId")?.trim() || "";
+    const frigorificoIdFiltro =
+      frigorificoIdParam && frigorificoIdParam.toUpperCase() !== "TODOS"
+        ? frigorificoIdParam
+        : null;
 
     if (!isValidYearMonth(anoMes)) {
       return NextResponse.json(
@@ -25,65 +30,113 @@ export async function GET(request: Request) {
 
     const range = getMonthRangeSaoPaulo(anoMes);
 
-    const [vendedores, pedidos] = await Promise.all([
-      prisma.vendedor.findMany({
-        select: {
-          id: true,
-          nome: true,
-          telefone: true,
-          ativo: true,
-          percentualComissao: true,
-        },
-        orderBy: { nome: "asc" },
-      }),
-      prisma.pedido.findMany({
-        where: {
-          status: "CONFIRMADO",
-          dataConfirmacao: {
-            gte: range.inicio,
-            lte: range.fim,
+    const [vendedores, frigorificosTodos, frigorificosComPedidosNoMes, pedidos] =
+      await Promise.all([
+        prisma.vendedor.findMany({
+          select: {
+            id: true,
+            nome: true,
+            telefone: true,
+            ativo: true,
+            percentualComissao: true,
           },
-        },
-        select: {
-          id: true,
-          numero: true,
-          status: true,
-          totalEstimado: true,
-          pesoInformadoKg: true,
-          dataConfirmacao: true,
-          vendedorId: true,
-          vendedor: {
-            select: {
-              id: true,
-              nome: true,
-              telefone: true,
-              ativo: true,
-              percentualComissao: true,
+          orderBy: { nome: "asc" },
+        }),
+        prisma.frigorifico.findMany({
+          select: {
+            id: true,
+            nomeFantasia: true,
+            ativo: true,
+          },
+          orderBy: { nomeFantasia: "asc" },
+        }),
+        prisma.pedido.findMany({
+          where: {
+            status: "CONFIRMADO",
+            dataConfirmacao: {
+              gte: range.inicio,
+              lte: range.fim,
             },
           },
-          cliente: {
-            select: {
-              razaoSocialOuNome: true,
-              nomeFantasia: true,
+          distinct: ["frigorificoId"],
+          select: { frigorificoId: true },
+        }),
+        prisma.pedido.findMany({
+          where: {
+            status: "CONFIRMADO",
+            dataConfirmacao: {
+              gte: range.inicio,
+              lte: range.fim,
+            },
+            ...(frigorificoIdFiltro ? { frigorificoId: frigorificoIdFiltro } : {}),
+          },
+          select: {
+            id: true,
+            numero: true,
+            status: true,
+            totalEstimado: true,
+            pesoInformadoKg: true,
+            dataConfirmacao: true,
+            vendedorId: true,
+            frigorificoId: true,
+            vendedor: {
+              select: {
+                id: true,
+                nome: true,
+                telefone: true,
+                ativo: true,
+                percentualComissao: true,
+              },
+            },
+            cliente: {
+              select: {
+                razaoSocialOuNome: true,
+                nomeFantasia: true,
+              },
+            },
+            frigorifico: {
+              select: {
+                id: true,
+                nomeFantasia: true,
+              },
             },
           },
-          frigorifico: {
-            select: {
-              nomeFantasia: true,
-            },
-          },
-        },
-        orderBy: [
-          { dataConfirmacao: "asc" },
-          { numero: "asc" },
-        ],
-      }),
-    ]);
+          orderBy: [
+            { dataConfirmacao: "asc" },
+            { numero: "asc" },
+          ],
+        }),
+      ]);
+
+    const idsFrigComPedidos = new Set(
+      frigorificosComPedidosNoMes.map((p) => p.frigorificoId)
+    );
+
+    const frigorificosDisponiveis = frigorificosTodos.filter(
+      (f) => f.ativo || idsFrigComPedidos.has(f.id) || f.id === frigorificoIdFiltro
+    );
+
+    let frigorificoSelecionado: { id: string; nomeFantasia: string } | null = null;
+    if (frigorificoIdFiltro) {
+      const encontrado = frigorificosTodos.find((f) => f.id === frigorificoIdFiltro);
+      if (!encontrado) {
+        return NextResponse.json(
+          { error: "Frigorífico selecionado não encontrado." },
+          { status: 404 }
+        );
+      }
+      frigorificoSelecionado = {
+        id: encontrado.id,
+        nomeFantasia: encontrado.nomeFantasia,
+      };
+    }
 
     const relatorio = compilarRelatorioComissoes({
       anoMes,
       vendedores,
       pedidos,
+      frigorificoSelecionado,
+      frigorificosDisponiveis,
     });
 
     return NextResponse.json(relatorio);

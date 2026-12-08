@@ -22,6 +22,7 @@ export interface ComissaoDocumentoData {
   inicioStr: string;
   fimStr: string;
   dataGeracao: string;
+  frigorificoNome?: string | null;
   vendedor: ComissaoVendedorRelatorio;
 }
 
@@ -37,6 +38,7 @@ export function gerarHtmlImpressaoA4Comissao(
   const taxaLabel = formatPercentualComissao(vendedor.percentualComissao);
   const periodoBr = `${formatYmdBr(doc.inicioStr)} a ${formatYmdBr(doc.fimStr)}`;
   const dataGeracaoStr = new Date(doc.dataGeracao).toLocaleString("pt-BR");
+  const frigorificoLabel = doc.frigorificoNome?.trim() || null;
 
   const linhasHtml =
     vendedor.pedidos.length === 0
@@ -70,7 +72,7 @@ export function gerarHtmlImpressaoA4Comissao(
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <title>Relatório de Comissões — ${escapeHtml(vendedor.vendedorNome)} (${escapeHtml(doc.labelCurto)})</title>
+  <title>Relatório de Comissões — ${escapeHtml(vendedor.vendedorNome)}${frigorificoLabel ? ` (${escapeHtml(frigorificoLabel)})` : ""} (${escapeHtml(doc.labelCurto)})</title>
   <style>
     @page {
       size: A4 portrait;
@@ -284,7 +286,7 @@ export function gerarHtmlImpressaoA4Comissao(
     <div>
       <div class="vendor-name">${escapeHtml(vendedor.vendedorNome)}</div>
       <div class="vendor-meta">
-        ${vendedor.vendedorTelefone ? `Telefone: ${escapeHtml(vendedor.vendedorTelefone)} &bull; ` : ""}Critério: Pedidos confirmados no período
+        ${vendedor.vendedorTelefone ? `Telefone: ${escapeHtml(vendedor.vendedorTelefone)} &bull; ` : ""}${frigorificoLabel ? `<strong>Frigorífico: ${escapeHtml(frigorificoLabel)}</strong> &bull; ` : ""}Critério: Pedidos confirmados no período
       </div>
     </div>
     <div class="period-meta">
@@ -378,6 +380,7 @@ export async function renderizarPaginasA4ComissaoCanvas(
   const taxaLabel = formatPercentualComissao(vendedor.percentualComissao);
   const periodoBr = `${formatYmdBr(doc.inicioStr)} a ${formatYmdBr(doc.fimStr)}`;
   const dataGeracaoStr = new Date(doc.dataGeracao).toLocaleString("pt-BR");
+  const frigorificoLabel = doc.frigorificoNome?.trim() || null;
 
   const measureCanvas = document.createElement("canvas");
   const mCtx = measureCanvas.getContext("2d");
@@ -408,7 +411,7 @@ export async function renderizarPaginasA4ComissaoCanvas(
   });
 
   const letterheadH = 70;
-  const vendorBoxH = 54;
+  const vendorBoxH = frigorificoLabel ? 64 : 54;
   const kpiH = 62;
   const tableHeaderH = 24;
   const totalRowH = 28;
@@ -585,7 +588,7 @@ export async function renderizarPaginasA4ComissaoCanvas(
       });
       y += letterheadH + 10;
 
-      // 2. Identificação do Vendedor e Período
+      // 2. Identificação do Vendedor, Frigorífico (se filtrado) e Período
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(x0, y, CONTENT_W, vendorBoxH);
       ctx.strokeStyle = "#cbd5e1";
@@ -595,17 +598,33 @@ export async function renderizarPaginasA4ComissaoCanvas(
       ctx.textAlign = "left";
       ctx.fillStyle = "#0f172a";
       ctx.font = `800 15px ${FONT_SANS}`;
-      ctx.fillText(vendedor.vendedorNome, x0 + 12, y + 23);
+      ctx.fillText(vendedor.vendedorNome, x0 + 12, y + 22);
 
-      ctx.fillStyle = "#475569";
-      ctx.font = `400 10px ${FONT_SANS}`;
-      const metaEsquerda = [
-        vendedor.vendedorTelefone ? `Tel: ${vendedor.vendedorTelefone}` : null,
-        "Critério: Pedidos confirmados no período",
-      ]
-        .filter(Boolean)
-        .join("  •  ");
-      ctx.fillText(metaEsquerda, x0 + 12, y + 41);
+      if (frigorificoLabel) {
+        ctx.fillStyle = "#1e3a8a";
+        ctx.font = `700 10.5px ${FONT_SANS}`;
+        ctx.fillText(`Frigorífico: ${frigorificoLabel}`, x0 + 12, y + 38);
+
+        ctx.fillStyle = "#475569";
+        ctx.font = `400 9.5px ${FONT_SANS}`;
+        const metaEsquerda = [
+          vendedor.vendedorTelefone ? `Tel: ${vendedor.vendedorTelefone}` : null,
+          "Critério: Pedidos confirmados no período",
+        ]
+          .filter(Boolean)
+          .join("  •  ");
+        ctx.fillText(metaEsquerda, x0 + 12, y + 53);
+      } else {
+        ctx.fillStyle = "#475569";
+        ctx.font = `400 10px ${FONT_SANS}`;
+        const metaEsquerda = [
+          vendedor.vendedorTelefone ? `Tel: ${vendedor.vendedorTelefone}` : null,
+          "Critério: Pedidos confirmados no período",
+        ]
+          .filter(Boolean)
+          .join("  •  ");
+        ctx.fillText(metaEsquerda, x0 + 12, y + 41);
+      }
 
       ctx.textAlign = "right";
       ctx.fillStyle = "#334155";
@@ -694,7 +713,9 @@ export async function renderizarPaginasA4ComissaoCanvas(
       ctx.fillStyle = "#475569";
       ctx.font = `600 9.5px ${FONT_SANS}`;
       ctx.fillText(
-        `${doc.labelMesAno} (Continuação)`,
+        frigorificoLabel
+          ? `${doc.labelMesAno} • ${frigorificoLabel} (Continuação)`
+          : `${doc.labelMesAno} (Continuação)`,
         xRight - 10,
         y + 21
       );

@@ -87,7 +87,7 @@ test("Normalização, formatação e cálculo preciso de comissão com Decimal",
   assert.equal(calcularValorComissao(500, 0), 0);
 });
 
-test("Geração de nome de arquivo PDF sanitizado por vendedor e mês", () => {
+test("Geração de nome de arquivo PDF sanitizado por vendedor, frigorífico e mês", () => {
   assert.equal(
     gerarNomeArquivoComissaoPdf("Carlos Eduardo Silva", "2026-12"),
     "comissao-carlos-eduardo-silva-2026-12.pdf"
@@ -95,6 +95,10 @@ test("Geração de nome de arquivo PDF sanitizado por vendedor e mês", () => {
   assert.equal(
     gerarNomeArquivoComissaoPdf("João Ângelo / Sul", "2026-02"),
     "comissao-joao-angelo-sul-2026-02.pdf"
+  );
+  assert.equal(
+    gerarNomeArquivoComissaoPdf("Carlos Eduardo Silva", "2026-12", "Frigorífico São José"),
+    "comissao-carlos-eduardo-silva-frigorifico-sao-jose-2026-12.pdf"
   );
 });
 
@@ -239,4 +243,69 @@ test("Compilação mensal de comissões: filtra confirmados do mês, inclui inat
   assert.ok(html.includes("PED-0001"));
   assert.ok(html.includes("Açougue Central"));
   assert.ok(html.includes("1,5%"));
+});
+
+test("Filtro por frigorífico específico isola pedidos, totais e exibe frigorífico no documento A4", () => {
+  const vendedores = [
+    { id: "v1", nome: "Carlos Silva", telefone: null, ativo: true, percentualComissao: 1.5 },
+  ];
+
+  const pedidos = [
+    {
+      id: "p1",
+      numero: "PED-0101",
+      status: "CONFIRMADO",
+      totalEstimado: 10000,
+      pesoInformadoKg: 400,
+      dataConfirmacao: "2026-12-10T14:00:00.000Z",
+      vendedorId: "v1",
+      frigorificoId: "f-sul",
+      cliente: { razaoSocialOuNome: "Açougue A", nomeFantasia: "Açougue A" },
+      frigorifico: { id: "f-sul", nomeFantasia: "Frig Sul" },
+    },
+    {
+      id: "p2",
+      numero: "PED-0102",
+      status: "CONFIRMADO",
+      totalEstimado: 6000,
+      pesoInformadoKg: 250,
+      dataConfirmacao: "2026-12-12T14:00:00.000Z",
+      vendedorId: "v1",
+      frigorificoId: "f-norte",
+      cliente: { razaoSocialOuNome: "Açougue B", nomeFantasia: "Açougue B" },
+      frigorifico: { id: "f-norte", nomeFantasia: "Frig Norte" },
+    },
+  ];
+
+  const relatorioFrigSul = compilarRelatorioComissoes({
+    anoMes: "2026-12",
+    vendedores,
+    pedidos,
+    frigorificoSelecionado: { id: "f-sul", nomeFantasia: "Frig Sul" },
+  });
+
+  assert.equal(relatorioFrigSul.frigorificoSelecionado?.nomeFantasia, "Frig Sul");
+  assert.equal(relatorioFrigSul.totais.totalPedidos, 1);
+  assert.equal(relatorioFrigSul.totais.totalVendas, 10000);
+  assert.equal(relatorioFrigSul.totais.totalComissoes, 150);
+
+  const v1 = relatorioFrigSul.vendedores[0];
+  assert.deepEqual(
+    v1.pedidos.map((p) => p.numero),
+    ["PED-0101"]
+  );
+
+  const html = gerarHtmlImpressaoA4Comissao({
+    anoMes: relatorioFrigSul.anoMes,
+    labelMesAno: relatorioFrigSul.labelMesAno,
+    labelCurto: relatorioFrigSul.labelCurto,
+    inicioStr: relatorioFrigSul.inicioStr,
+    fimStr: relatorioFrigSul.fimStr,
+    dataGeracao: "2026-12-31T15:00:00.000Z",
+    frigorificoNome: relatorioFrigSul.frigorificoSelecionado?.nomeFantasia,
+    vendedor: v1,
+  });
+  assert.ok(html.includes("Frigorífico: Frig Sul"));
+  assert.ok(html.includes("PED-0101"));
+  assert.ok(!html.includes("PED-0102"));
 });

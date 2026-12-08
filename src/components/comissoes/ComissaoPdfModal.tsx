@@ -15,6 +15,7 @@ interface ComissaoPdfModalProps {
   open: boolean;
   onClose: () => void;
   vendedorNome: string;
+  frigorificoNome?: string | null;
   labelMesAno: string;
   qtdPedidos: number;
   loading: boolean;
@@ -29,6 +30,7 @@ export function ComissaoPdfModal({
   open,
   onClose,
   vendedorNome,
+  frigorificoNome,
   labelMesAno,
   qtdPedidos,
   loading,
@@ -91,7 +93,9 @@ export function ComissaoPdfModal({
                 Relatório de Comissão &bull; {vendedorNome}
               </h2>
               <p className="text-xs text-slate-500 truncate">
-                {labelMesAno} &bull; {qtdPedidos}{" "}
+                {labelMesAno}
+                {frigorificoNome ? ` • Frigorífico: ${frigorificoNome}` : ""} &bull;{" "}
+                {qtdPedidos}{" "}
                 {qtdPedidos === 1 ? "pedido confirmado" : "pedidos confirmados"}
                 {previewUrls.length > 0
                   ? ` • ${previewUrls.length} ${
@@ -188,7 +192,7 @@ export function ComissaoPdfModal({
         {/* Rodapé */}
         <div className="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
           <span>
-            Baixe o arquivo PDF para enviar diretamente ao vendedor por WhatsApp ou e-mail.
+            Baixe o arquivo PDF para enviar ao vendedor ou ao frigorífico para conferência.
           </span>
           <button
             type="button"
