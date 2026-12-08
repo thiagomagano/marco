@@ -25,13 +25,16 @@ model Frigorifico {
   contato        String?
   telefone       String?
   email          String?
-  observacoes    String?
-  ativo          Boolean      @default(true)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  observacoes           String?
+  configImportacaoNotas String?
+  ativo                 Boolean      @default(true)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
 
-  produtos       Produto[]
-  pedidos        Pedido[]
+  produtos              Produto[]
+  pedidos               Pedido[]
+  importacoes           ImportacaoFaturamento[]
+  aliasesClientes       ClienteFrigorificoAlias[]
 }
 
 model Produto {
@@ -77,6 +80,8 @@ model Cliente {
   vendedor             Vendedor? @relation(fields: [vendedorId], references: [id])
 
   pedidos              Pedido[]
+  notasFaturadas       NotaFaturada[]
+  aliasesFrigorifico   ClienteFrigorificoAlias[]
 
   @@index([vendedorId])
   @@index([ativo, razaoSocialOuNome])
@@ -95,6 +100,8 @@ model Vendedor {
 
   clientes           Cliente[]
   pedidos            Pedido[]
+  notasFaturadas     NotaFaturada[]
+  aliasesFrigorifico ClienteFrigorificoAlias[]
 }
 
 model Pedido {
@@ -121,6 +128,7 @@ model Pedido {
   cliente                   Cliente      @relation(fields: [clienteId], references: [id])
   vendedor                  Vendedor     @relation(fields: [vendedorId], references: [id])
   itens                     PedidoItem[]
+  notasFaturadas            NotaFaturada[]
 
   @@index([frigorificoId])
   @@index([clienteId])
@@ -149,4 +157,85 @@ model PedidoItem {
 
   @@index([pedidoId])
   @@index([produtoId])
+}
+
+model ImportacaoFaturamento {
+  id                    String         @id @default(cuid())
+  anoMes                String         // "YYYY-MM" (ex: "2026-11")
+  frigorificoId         String
+  formatoOrigem         String         // "PDF_VALUPI_ATAK" | "EXCEL_CSV"
+  arquivoNome           String
+  status                String         @default("EM_CONFERENCIA") // "EM_CONFERENCIA" | "CONCLUIDO"
+  periodoInicioStr      String?
+  periodoFimStr         String?
+  totalArquivoInformado Float?
+  qtdTitulosArquivo     Int?
+  observacoes           String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  frigorifico           Frigorifico    @relation(fields: [frigorificoId], references: [id])
+  itens                 NotaFaturada[]
+
+  @@index([anoMes])
+  @@index([frigorificoId, anoMes])
+}
+
+model NotaFaturada {
+  id                   String                @id @default(cuid())
+  importacaoId         String
+  ordemLinha           Int
+  titulo               String                // ex: "200-NE-006-41229-1"
+  numeroNota           String                // ex: "41229"
+  parcela              String?               // ex: "1"
+  nossoNumero          String?
+  codigoClienteExterno String?               // ex: "40895" (Cli./For. da Valupi)
+  clienteNomeArquivo   String
+  clienteCnpjArquivo   String?
+  dataEmissao          DateTime
+  dataVencimento       DateTime?
+  valorFaturado        Float                 // positivo em NORMAL, negativo em DEVOLUCAO
+  pesoFaturadoKg       Float?
+  situacaoArquivo      String?               // "Aberto" | "Liquidado" | "Cancelado"
+  operacaoArquivo      String?               // "TRECINC" | "TRECAD"
+  percentualArquivo    Float?
+  comissaoArquivo      Float?
+  tipo                 String                @default("NORMAL") // "NORMAL" | "DEVOLUCAO" | "IGNORADA"
+  statusConciliacao    String                @default("PENDENTE") // "AUTOMATICO_PEDIDO" | "AUTOMATICO_ALIAS" | "AUTOMATICO_CLIENTE" | "MANUAL" | "PENDENTE"
+  clienteId            String?
+  pedidoId             String?
+  vendedorId           String?
+  observacoes          String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  importacao           ImportacaoFaturamento @relation(fields: [importacaoId], references: [id], onDelete: Cascade)
+  cliente              Cliente?              @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  pedido               Pedido?               @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+  vendedor             Vendedor?             @relation(fields: [vendedorId], references: [id], onDelete: SetNull)
+
+  @@index([importacaoId])
+  @@index([vendedorId])
+  @@index([clienteId])
+  @@index([pedidoId])
+  @@index([importacaoId, tipo])
+  @@index([importacaoId, statusConciliacao])
+}
+
+model ClienteFrigorificoAlias {
+  id            String      @id @default(cuid())
+  frigorificoId String
+  codigoExterno String
+  nomeArquivo   String
+  clienteId     String?
+  vendedorId    String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  frigorifico   Frigorifico @relation(fields: [frigorificoId], references: [id], onDelete: Cascade)
+  cliente       Cliente?    @relation(fields: [clienteId], references: [id], onDelete: SetNull)
+  vendedor      Vendedor?   @relation(fields: [vendedorId], references: [id], onDelete: SetNull)
+
+  @@unique([frigorificoId, codigoExterno])
+  @@index([frigorificoId])
 }
