@@ -16,6 +16,7 @@ import {
   Menu,
   X,
   LayoutDashboard,
+  BadgeDollarSign,
 } from "lucide-react";
 import { BrandLogo } from "@/components/layout/BrandLogo.tsx";
 import { BRAND_NAME, BRAND_SUBTITLE } from "@/lib/brand.ts";
@@ -49,6 +50,7 @@ export function Navbar({ operadorNome }: { operadorNome?: string }) {
     { href: "/", label: "Início", icon: LayoutDashboard },
     { href: "/pedidos", label: "Pedidos", icon: FileText },
     { href: "/pedidos/novo", label: "Novo Pedido", icon: PlusCircle, highlight: true },
+    { href: "/comissoes", label: "Comissões", icon: BadgeDollarSign },
     { href: "/cadastros/frigorificos", label: "Frigoríficos", icon: Building2 },
     { href: "/cadastros/produtos", label: "Produtos", icon: Package },
     { href: "/cadastros/clientes", label: "Clientes", icon: Users },
@@ -82,7 +84,7 @@ export function Navbar({ operadorNome }: { operadorNome?: string }) {
           </div>
 
           {/* Links Desktop */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
             {navLinks.map((link) => {
               const Icon = link.icon;
               const isActive = pathname === link.href || (link.href !== "/" && pathname.startsWith(link.href) && link.href !== "/pedidos");
@@ -90,7 +92,7 @@ export function Navbar({ operadorNome }: { operadorNome?: string }) {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex items-center gap-1.5 px-2.5 xl:px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap transition ${
+                  className={`flex items-center gap-1.5 px-2 xl:px-2.5 py-2 rounded-md text-xs xl:text-sm font-medium whitespace-nowrap transition ${
                     link.highlight
                       ? "bg-blue-600 text-white hover:bg-blue-700 shadow-xs"
                       : isActive
@@ -98,7 +100,7 @@ export function Navbar({ operadorNome }: { operadorNome?: string }) {
                       : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                   }`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span>{link.label}</span>
                 </Link>
               );

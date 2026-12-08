@@ -84,16 +84,17 @@ model Cliente {
 }
 
 model Vendedor {
-  id          String    @id @default(cuid())
-  nome        String
-  telefone    String?
-  observacoes String?
-  ativo       Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  nome               String
+  telefone           String?
+  observacoes        String?
+  percentualComissao Float     @default(1.5)
+  ativo              Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  clientes    Cliente[]
-  pedidos     Pedido[]
+  clientes           Cliente[]
+  pedidos            Pedido[]
 }
 
 model Pedido {
@@ -125,6 +126,7 @@ model Pedido {
   @@index([clienteId])
   @@index([vendedorId])
   @@index([status])
+  @@index([status, dataConfirmacao])
   @@index([dataCriacao])
   @@index([dataEmbarque])
   @@index([dataEntregaPrevista])

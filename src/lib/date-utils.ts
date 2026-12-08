@@ -234,3 +234,77 @@ export function formatCalendarDateShortBr(
   const ymd = toYmdString(value);
   return ymd ? formatYmdShortBr(ymd) : "-";
 }
+
+const YM_REGEX = /^\d{4}-\d{2}$/;
+
+export interface MonthRange {
+  anoMes: string;
+  inicioStr: string;
+  fimStr: string;
+  inicio: Date;
+  fim: Date;
+  labelMesAno: string;
+  labelCurto: string;
+}
+
+/**
+ * Valida se uma string está no formato YYYY-MM com mês entre 01 e 12.
+ */
+export function isValidYearMonth(ym: string | null | undefined): ym is string {
+  if (!ym || !YM_REGEX.test(ym)) return false;
+  const [y, m] = ym.split("-").map(Number);
+  return y >= 1900 && y <= 2100 && m >= 1 && m <= 12;
+}
+
+/**
+ * Retorna a competência atual YYYY-MM no fuso horário de Brasília (America/Sao_Paulo).
+ */
+export function getCurrentYearMonthSaoPaulo(now: Date = new Date()): string {
+  return getSaoPauloDateString(now).slice(0, 7);
+}
+
+/**
+ * Desloca uma competência YYYY-MM por uma quantidade inteira de meses.
+ */
+export function shiftYearMonth(ym: string, deltaMonths: number): string {
+  if (!isValidYearMonth(ym)) {
+    throw new Error(`Competência mensal inválida: ${ym}`);
+  }
+  const [y, m] = ym.split("-").map(Number);
+  const anchor = new Date(Date.UTC(y, m - 1 + deltaMonths, 1, 12, 0, 0));
+  const year = anchor.getUTCFullYear();
+  const month = String(anchor.getUTCMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+/**
+ * Calcula o intervalo completo (dia 1º 00:00:00.000 até último dia 23:59:59.999 em BRT)
+ * e rótulos legíveis para uma competência YYYY-MM.
+ */
+export function getMonthRangeSaoPaulo(ym: string): MonthRange {
+  if (!isValidYearMonth(ym)) {
+    throw new Error(`Competência mensal inválida: ${ym}`);
+  }
+  const [y, m] = ym.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mesPad = String(m).padStart(2, "0");
+  const inicioStr = `${y}-${mesPad}-01`;
+  const fimStr = `${y}-${mesPad}-${String(ultimoDia).padStart(2, "0")}`;
+
+  const inicio = parseSaoPauloDateStart(inicioStr)!;
+  const fim = parseSaoPauloDateEnd(fimStr)!;
+
+  const midMonth = new Date(Date.UTC(y, m - 1, 15, 12, 0, 0));
+  const rawLabel = formatMonthYearSaoPaulo(midMonth);
+  const labelMesAno = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
+
+  return {
+    anoMes: `${y}-${mesPad}`,
+    inicioStr,
+    fimStr,
+    inicio,
+    fim,
+    labelMesAno,
+    labelCurto: `${mesPad}/${y}`,
+  };
+}

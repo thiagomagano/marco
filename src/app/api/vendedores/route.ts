@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db.ts";
 import { requireAuth } from "@/lib/session.ts";
+import {
+  DEFAULT_COMISSAO_PERCENTUAL,
+  normalizarPercentualComissao,
+} from "@/lib/comissoes.ts";
 
 export async function GET(request: Request) {
   try {
@@ -31,7 +35,7 @@ export async function POST(request: Request) {
   try {
     await requireAuth();
     const body = await request.json();
-    const { nome, telefone, observacoes } = body;
+    const { nome, telefone, observacoes, percentualComissao } = body;
 
     if (!nome || !nome.trim()) {
       return NextResponse.json(
@@ -40,11 +44,24 @@ export async function POST(request: Request) {
       );
     }
 
+    let taxa = DEFAULT_COMISSAO_PERCENTUAL;
+    if (percentualComissao !== undefined && percentualComissao !== null && percentualComissao !== "") {
+      const normalizada = normalizarPercentualComissao(percentualComissao);
+      if (normalizada === null) {
+        return NextResponse.json(
+          { error: "Percentual de comissão inválido. Informe um valor entre 0% e 100%." },
+          { status: 400 }
+        );
+      }
+      taxa = normalizada;
+    }
+
     const vendedor = await prisma.vendedor.create({
       data: {
         nome: nome.trim(),
         telefone: telefone?.trim() || null,
         observacoes: observacoes?.trim() || null,
+        percentualComissao: taxa,
         ativo: true,
       },
     });

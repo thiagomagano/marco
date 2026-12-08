@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db.ts";
 import { requireAuth } from "@/lib/session.ts";
+import { normalizarPercentualComissao } from "@/lib/comissoes.ts";
 
 export async function PATCH(
   request: Request,
@@ -16,12 +17,25 @@ export async function PATCH(
       return NextResponse.json({ error: "Vendedor não encontrado." }, { status: 404 });
     }
 
+    let taxaAtualizada = vendedor.percentualComissao;
+    if (body.percentualComissao !== undefined) {
+      const normalizada = normalizarPercentualComissao(body.percentualComissao);
+      if (normalizada === null) {
+        return NextResponse.json(
+          { error: "Percentual de comissão inválido. Informe um valor entre 0% e 100%." },
+          { status: 400 }
+        );
+      }
+      taxaAtualizada = normalizada;
+    }
+
     const atualizado = await prisma.vendedor.update({
       where: { id },
       data: {
         nome: body.nome?.trim() ?? vendedor.nome,
         telefone: body.telefone !== undefined ? body.telefone?.trim() || null : vendedor.telefone,
         observacoes: body.observacoes !== undefined ? body.observacoes?.trim() || null : vendedor.observacoes,
+        percentualComissao: taxaAtualizada,
         ativo: body.ativo !== undefined ? Boolean(body.ativo) : vendedor.ativo,
       },
     });

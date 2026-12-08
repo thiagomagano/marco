@@ -10,13 +10,19 @@ import {
   Search,
   Trash2,
   AlertCircle,
+  Percent,
 } from "lucide-react";
+import {
+  DEFAULT_COMISSAO_PERCENTUAL,
+  formatPercentualComissao,
+} from "@/lib/comissoes.ts";
 
 interface Vendedor {
   id: string;
   nome: string;
   telefone: string | null;
   observacoes: string | null;
+  percentualComissao: number;
   ativo: boolean;
   _count: {
     clientes: number;
@@ -35,6 +41,9 @@ export default function VendedoresPage() {
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [observacoes, setObservacoes] = useState("");
+  const [percentualComissao, setPercentualComissao] = useState(
+    String(DEFAULT_COMISSAO_PERCENTUAL)
+  );
   const [ativo, setAtivo] = useState(true);
 
   const [salvando, setSalvando] = useState(false);
@@ -68,6 +77,7 @@ export default function VendedoresPage() {
     setNome("");
     setTelefone("");
     setObservacoes("");
+    setPercentualComissao(String(DEFAULT_COMISSAO_PERCENTUAL));
     setAtivo(true);
     setFormErro(null);
     setModalAberto(true);
@@ -78,6 +88,9 @@ export default function VendedoresPage() {
     setNome(v.nome);
     setTelefone(v.telefone || "");
     setObservacoes(v.observacoes || "");
+    setPercentualComissao(
+      String(v.percentualComissao ?? DEFAULT_COMISSAO_PERCENTUAL)
+    );
     setAtivo(v.ativo);
     setFormErro(null);
     setModalAberto(true);
@@ -99,6 +112,7 @@ export default function VendedoresPage() {
           nome,
           telefone,
           observacoes,
+          percentualComissao,
           ativo,
         }),
       });
@@ -222,6 +236,12 @@ export default function VendedoresPage() {
                 {v.telefone && (
                   <div className="text-xs text-slate-500">Tel: {v.telefone}</div>
                 )}
+                <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                  <Percent className="w-3 h-3" />
+                  <span>
+                    Comissão: {formatPercentualComissao(v.percentualComissao ?? DEFAULT_COMISSAO_PERCENTUAL)}
+                  </span>
+                </div>
                 {v.observacoes && (
                   <div className="text-xs text-slate-400 italic">&ldquo;{v.observacoes}&rdquo;</div>
                 )}
@@ -306,6 +326,26 @@ export default function VendedoresPage() {
                   placeholder="(00) 00000-0000"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
                 />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Percentual de Comissão (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="100"
+                  required
+                  value={percentualComissao}
+                  onChange={(e) => setPercentualComissao(e.target.value)}
+                  placeholder="1.5"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Padrão: 1,5% sobre o total das vendas confirmadas no mês.
+                </p>
               </div>
 
               <div>
