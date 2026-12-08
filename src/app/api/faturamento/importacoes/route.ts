@@ -112,6 +112,16 @@ export async function GET(request: Request) {
   }
 }
 
+function isUploadedFile(
+  value: unknown
+): value is Blob & { name?: string; type?: string } {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as Blob).arrayBuffer === "function"
+  );
+}
+
 export async function POST(request: Request) {
   try {
     await requireAuth();
@@ -123,7 +133,7 @@ export async function POST(request: Request) {
     const observacoes = String(formData.get("observacoes") || "").trim() || null;
     const mapeamentoJson = String(formData.get("mapeamentoJson") || "").trim();
 
-    if (!(arquivo instanceof File)) {
+    if (!isUploadedFile(arquivo)) {
       return NextResponse.json(
         { error: "Arquivo do relatório é obrigatório." },
         { status: 400 }

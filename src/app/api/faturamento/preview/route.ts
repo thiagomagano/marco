@@ -8,6 +8,16 @@ import {
   parseMapeamentoSalvo,
 } from "@/lib/planilha-faturamento-parser.ts";
 
+function isUploadedFile(
+  value: unknown
+): value is Blob & { name?: string; type?: string } {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as Blob).arrayBuffer === "function"
+  );
+}
+
 export async function POST(request: Request) {
   try {
     await requireAuth();
@@ -16,7 +26,7 @@ export async function POST(request: Request) {
     const arquivo = formData.get("arquivo");
     const frigorificoIdParam = String(formData.get("frigorificoId") || "").trim();
 
-    if (!(arquivo instanceof File)) {
+    if (!isUploadedFile(arquivo)) {
       return NextResponse.json(
         { error: "Envie um arquivo PDF, Excel (.xlsx/.xls) ou CSV." },
         { status: 400 }
